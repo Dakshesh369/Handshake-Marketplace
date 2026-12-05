@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Handshake
 
 **Post Work. Find Work. Shake On It.**
@@ -268,3 +269,6 @@ The test database remains isolated and is truncated/rebuilt by the suite; the de
 - [`docs/PROJECT_INVENTORY.md`](docs/PROJECT_INVENTORY.md) — archive audit and rebuild decision
 
 The original supplied archive was left untouched; the `NUL` payload and ZIP remain in their original location.
+=======
+# Handshake-Marketplace
+>>>>>>> a033cf3a2f9e9430683517aa702b2eb1d00baa9a
