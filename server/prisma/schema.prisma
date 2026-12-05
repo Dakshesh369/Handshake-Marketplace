@@ -1,0 +1,249 @@
+// Handshake — Prisma schema
+// PostgreSQL 16. All schema changes go through versioned migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  FREELANCER
+  ADMIN
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum Availability {
+  AVAILABLE
+  OPEN_TO_OFFERS
+  NOT_AVAILABLE
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum AiMode {
+  LOCAL
+  PROVIDER
+}
+
+enum NotificationType {
+  PROPOSAL_RECEIVED
+  PROPOSAL_ACCEPTED
+  PROPOSAL_REJECTED
+  PROJECT_COMPLETED
+  PROJECT_CANCELLED
+  SYSTEM
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique @db.VarChar(254)
+  passwordHash  String   @db.VarChar(100)
+  name          String   @db.VarChar(80)
+  role          Role     @default(FREELANCER)
+  avatarUrl     String?  @db.VarChar(500)
+  headline      String?  @db.VarChar(160)
+  bio           String?  @db.Text
+  location      String?  @db.VarChar(120)
+  isSuspended   Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions          Session[]
+  clientProfile     ClientProfile?
+  freelancerProfile FreelancerProfile?
+  clientProjects    Project[]         @relation("ClientProjects")
+  assignedProjects  Project[]         @relation("AssignedProjects")
+  proposals         Proposal[]
+  conversations     Conversation[]
+  notifications     Notification[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @db.VarChar(64)
+  userId    String   @db.Uuid
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?  @db.VarChar(400)
+  ipAddress String?  @db.VarChar(64)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model ClientProfile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  companyName String?  @db.VarChar(160)
+  industry    String?  @db.VarChar(120)
+  website     String?  @db.VarChar(500)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FreelancerProfile {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @unique @db.Uuid
+  title           String?      @db.VarChar(120)
+  hourlyRateCents Int?
+  availability    Availability @default(AVAILABLE)
+  experienceYears Int?
+  portfolioUrl    String?      @db.VarChar(500)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills FreelancerSkill[]
+}
+
+model Skill {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique @db.VarChar(60)
+  slug      String   @unique @db.VarChar(60)
+  createdAt DateTime @default(now())
+
+  projectSkills    ProjectSkill[]
+  freelancerSkills FreelancerSkill[]
+}
+
+model FreelancerSkill {
+  freelancerProfileId String @db.Uuid
+  skillId             String @db.Uuid
+
+  freelancerProfile FreelancerProfile @relation(fields: [freelancerProfileId], references: [id], onDelete: Cascade)
+  skill             Skill             @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([freelancerProfileId, skillId])
+  @@index([skillId])
+}
+
+model Project {
+  id                   String        @id @default(uuid()) @db.Uuid
+  clientId             String        @db.Uuid
+  assignedFreelancerId String?       @db.Uuid
+  title                String        @db.VarChar(140)
+  description          String        @db.Text
+  category             String        @db.VarChar(80)
+  budgetMinCents       Int
+  budgetMaxCents       Int
+  currency             String        @default("USD") @db.Char(3)
+  deadline             DateTime?
+  status               ProjectStatus @default(OPEN)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  completedAt          DateTime?
+
+  client             User            @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Restrict)
+  assignedFreelancer User?           @relation("AssignedProjects", fields: [assignedFreelancerId], references: [id], onDelete: SetNull)
+  skills             ProjectSkill[]
+  proposals          Proposal[]
+  notifications      Notification[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([clientId, updatedAt(sort: Desc)])
+  @@index([assignedFreelancerId])
+  @@index([category])
+  @@index([budgetMaxCents])
+}
+
+model ProjectSkill {
+  projectId String @db.Uuid
+  skillId   String @db.Uuid
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, skillId])
+  @@index([skillId])
+}
+
+model Proposal {
+  id             String         @id @default(uuid()) @db.Uuid
+  projectId      String         @db.Uuid
+  freelancerId   String         @db.Uuid
+  coverLetter    String         @db.Text
+  bidAmountCents Int
+  estimatedDays  Int
+  status         ProposalStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  freelancer User    @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, freelancerId])
+  @@index([projectId, status])
+  @@index([freelancerId, status])
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String   @default("New conversation") @db.VarChar(100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @db.Uuid
+  role           MessageRole
+  content        String      @db.Text
+  mode           AiMode?
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(140)
+  body      String           @db.VarChar(500)
+  link      String?          @db.VarChar(300)
+  projectId String?          @db.Uuid
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([projectId])
+}
