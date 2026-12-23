@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Handshake
 
 **Post Work. Find Work. Shake On It.**
@@ -121,10 +120,36 @@ All variables live in `server/.env`; the browser never receives server secrets.
 | `AI_MODEL` | Provider model name |
 | `AI_TIMEOUT_MS` | Provider request timeout |
 | `AI_RATE_LIMIT_MAX` | Assistant replies per user per hour |
+| `RAZORPAY_KEY_ID` | Razorpay public key ID returned for Checkout |
+| `RAZORPAY_KEY_SECRET` | Server-only secret used to create orders and verify Checkout signatures |
+| `RAZORPAY_WEBHOOK_SECRET` | Server-only secret configured for Razorpay webhook signature verification |
+| `VAPID_PUBLIC_KEY` | Public Web Push key returned to an authenticated browser for opt-in |
+| `VAPID_PRIVATE_KEY` | Server-only private Web Push key |
+| `VAPID_SUBJECT` | Contact URI for the Web Push application server (for example `mailto:ops@example.com`) |
 | `SEED_CLIENT_PASSWORD`, `SEED_FREELANCER_PASSWORD`, `SEED_ADMIN_PASSWORD` | Demo-only seed passwords |
 | `ALLOW_SEED_IN_PRODUCTION` | Must be `true` to seed with `NODE_ENV=production` |
 
 The server refuses to start with a placeholder or short `SESSION_SECRET`.
+
+## Razorpay payment API
+
+Apply the committed Prisma migration with `npm run db:deploy`, then configure Razorpay test or live credentials in `server/.env`. The backend creates Checkout orders using the accepted proposal's stored amount and the project's currency. Razorpay orders are currently restricted to INR; USD projects are rejected rather than implicitly converted.
+
+Authenticated API routes:
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `POST /api/payments/create-order` | Client who owns the project | Body: `{ "projectId": "<uuid>" }`; creates or reuses the order for the accepted proposal |
+| `POST /api/payments/verify` | Authenticated client who owns the payment | Body: `{ "paymentId": "<internal-payment-uuid>", "razorpay_order_id": "...", "razorpay_payment_id": "...", "razorpay_signature": "..." }`; verifies the signature and confirms captured amount/currency against Razorpay |
+| `GET /api/payments/:paymentId` | Project client or assigned freelancer | Reads payment status |
+| `GET /api/payments/project/:projectId` | Project client or assigned freelancer | Reads the project's payment, or `null` if no order exists |
+| `POST /api/payments/webhook` | Razorpay signature required | Processes signed payment capture, failure, and refund events |
+
+The browser must use the returned public `keyId`, `orderId`, `amount`, and `currency` to open Razorpay Checkout. Treat signed webhooks as the durable payment-status source; never mark an order paid based on a browser redirect alone. Payment API endpoints are backend-only in this release; checkout UI and freelancer payouts are not included.
+
+## Phone push notifications
+
+In-app live updates use the authenticated SSE stream. System notifications require HTTPS, a browser that supports Web Push, user permission, and VAPID keys. Generate a key pair with `npx web-push generate-vapid-keys` from the server workspace and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a real `VAPID_SUBJECT` in `server/.env`. Apply the push-subscription migration with `npm run db:deploy`, restart the server, sign in on the phone, and enable **Phone notifications** on `/notifications`. On iPhone/iPad, install the site using **Add to Home Screen** and use iOS/iPadOS 16.4 or later. Push subscriptions are per device and per signed-in account.
 
 ---
 
@@ -172,6 +197,24 @@ npm start
 ```
 
 With `NODE_ENV=production` and a built `client/dist`, Express serves the SPA and hashed assets, falls back to `index.html` for client routes, and keeps `/api` JSON 404s separate. Verified: `/api/health`, `/`, and `/projects` returned `200`; assets use immutable caching and the CSP allows same-origin scripts, styles, fonts, and images.
+
+### Render HTTPS deployment (free test)
+
+The root `render.yaml` defines one free Node web service for the API and client. It does not create a database; connect an external PostgreSQL database that Render can reach. The free service can sleep when idle, so use it to validate push setup, not as a guarantee of always-on delivery.
+
+1. Push this repository to a Git provider and create a Render Blueprint from it.
+2. Supply `DATABASE_URL` for the intended hosted PostgreSQL database and `FRONTEND_ORIGIN` as the exact HTTPS origin Render assigns to the service. Do not use `localhost`.
+3. Generate a VAPID key pair from the `server` directory with `npx web-push generate-vapid-keys`. Add the public key, private key, and a real contact URI such as `mailto:ops@example.com` to the service environment. Keep the private key out of Git and chat.
+4. Before testing the app, apply migrations to the hosted database only after verifying its connection target. For a separate local-only env file, create `server/.env.render` from the root `.env.example`, set its `DATABASE_URL` to the hosted database, then run from `server`:
+
+   ```sh
+   npx dotenv run -f .env.render -- prisma migrate deploy
+   ```
+
+   `.env.render` is ignored by Git. This deploy does not copy records from the local `folio` database; register a hosted account or plan a separate data export/restore.
+5. Open the Render HTTPS URL on Android, sign in, and enable **Phone notifications** on `/notifications`. Allow notifications in Chrome and trigger a real proposal or project update to test delivery.
+
+The free service may have cold-start delays. Upgrade it to an always-on plan for more timely notifications.
 
 ---
 
@@ -234,7 +277,7 @@ The test database remains isolated and is truncated/rebuilt by the suite; the de
 - Private endpoints require an opaque session cookie; no JWT or token is returned in JSON or stored in browser storage.
 - Session tokens are random 32-byte values; only HMAC-SHA256 hashes are stored.
 - Passwords use bcryptjs (12 rounds); login failures are generic; rate limiting covers login, registration, proposals, AI, and global traffic.
-- Role middleware plus per-resource ownership checks protect projects, proposals, conversations, notifications, and profiles.
+- Role middleware plus per-resource ownership checks protect projects, proposals, payments, conversations, notifications, and profiles.
 - Zod validates params, query strings, and bodies; Prisma parameterizes SQL.
 - Helmet sets CSP, HSTS, frame denial, MIME sniffing protection, and a referrer policy; CORS is an explicit credentialed allowlist.
 - Mutations require JSON and a trusted `Origin`; body size is capped at 1 MB.
@@ -249,7 +292,8 @@ The test database remains isolated and is truncated/rebuilt by the suite; the de
 ### Known limitations
 
 - The external AI provider path is implemented but unverified against a live key; delivered behavior is local deterministic mode.
-- No payments, contracts, user-to-user messaging, file uploads, email verification, or password reset; budgets/bids are informational.
+- Razorpay payment APIs are implemented for INR projects; checkout UI, freelancer payouts, and contracts are not included.
+- User-to-user messaging, file uploads, email verification, and password reset are not implemented.
 - Rate limiting is in-memory and assumes one API instance.
 - Exhaustive visual comparison across 360 px/1440 px breakpoints was not performed. Responsive verification used a 390 px iframe plus desktop spot checks and screenshots; it is not a claim of pixel-perfect review across every viewport.
 - The production client bundle is a single ~632 kB minified chunk; route-level code splitting is a future optimization.
@@ -269,6 +313,3 @@ The test database remains isolated and is truncated/rebuilt by the suite; the de
 - [`docs/PROJECT_INVENTORY.md`](docs/PROJECT_INVENTORY.md) — archive audit and rebuild decision
 
 The original supplied archive was left untouched; the `NUL` payload and ZIP remain in their original location.
-=======
-# Handshake-Marketplace
->>>>>>> a033cf3a2f9e9430683517aa702b2eb1d00baa9a

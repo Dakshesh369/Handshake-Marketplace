@@ -1,4 +1,4 @@
-import { api } from './api';
+import { API_BASE, api } from './api';
 import type {
   AdminOverview,
   AdminProjectsResponse,
@@ -113,6 +113,20 @@ export const usersApi = {
 
 export const notificationsApi = {
   list: (limit = 20) => api.get<NotificationsResponse>(`/notifications?limit=${limit}`),
+  pushPublicKey: () => api.get<{ publicKey: string }>('/notifications/push/public-key'),
+  savePushSubscription: (subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+  }) => api.post<void>('/notifications/push/subscriptions', subscription),
+  removePushSubscription: (endpoint: string) =>
+    api.post<void>('/notifications/push/unsubscribe', { endpoint }),
+  subscribe: (onNotification: () => void) => {
+    const source = new EventSource(`${API_BASE}/notifications/stream`, {
+      withCredentials: true,
+    });
+    source.addEventListener('notification', onNotification);
+    return source;
+  },
   markRead: (notificationId: string) =>
     api.patch<void>(`/notifications/${notificationId}/read`),
   markAllRead: () => api.post<void>('/notifications/read-all'),

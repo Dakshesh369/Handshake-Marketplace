@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type Express } from 'express';
+import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -20,6 +20,7 @@ import { notificationRouter } from './routes/notification.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
 import { publicRouter } from './routes/public.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
+import { paymentRouter } from './routes/payment.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -89,7 +90,17 @@ export function createApp(): Express {
     }),
   );
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify(req, _res, buffer) {
+        const request = req as Request;
+        if (request.originalUrl.split('?')[0] === '/api/payments/webhook') {
+          request.rawBody = Buffer.from(buffer);
+        }
+      },
+    }),
+  );
   app.use(cookieParser());
   app.use(enforceTrustedOrigin);
   app.use(requireJsonForMutations);
@@ -102,6 +113,7 @@ export function createApp(): Express {
   app.use('/api/proposals', proposalRouter);
   app.use('/api/users', userRouter);
   app.use('/api/notifications', notificationRouter);
+  app.use('/api/payments', paymentRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/ai', aiRouter);
 
@@ -145,3 +157,4 @@ export function createApp(): Express {
 }
 
 export const app = createApp();
+export default app;

@@ -1,6 +1,7 @@
 import type { NotificationType, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { notFound } from '../utils/errors.js';
+import { dispatchNotification } from './notification.events.js';
 
 export interface NotificationInput {
   userId: string;
@@ -26,6 +27,7 @@ export async function notify(
       projectId: input.projectId ?? null,
     },
   });
+  if (!tx) dispatchNotification(input.userId, input);
 }
 
 export async function listNotifications(userId: string, limit: number) {

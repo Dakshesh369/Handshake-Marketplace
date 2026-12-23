@@ -59,15 +59,25 @@ export function Header() {
         })
         .catch(() => undefined);
     };
+    const onNotification = () => {
+      window.dispatchEvent(new Event('handshake:notifications-changed'));
+      window.dispatchEvent(new Event('handshake:notification-received'));
+    };
     load();
-    const interval = window.setInterval(load, 60_000);
+    const source =
+      typeof EventSource === 'undefined' ? null : notificationsApi.subscribe(onNotification);
+    source?.addEventListener('open', load);
+    const interval = window.setInterval(() => {
+      if (!source || source.readyState !== EventSource.OPEN) load();
+    }, 60_000);
     window.addEventListener('handshake:notifications-changed', load);
     return () => {
       active = false;
       window.clearInterval(interval);
+      source?.close();
       window.removeEventListener('handshake:notifications-changed', load);
     };
-  }, [user, location.pathname]);
+  }, [user]);
 
   useEffect(() => {
     if (!menuOpen) return;

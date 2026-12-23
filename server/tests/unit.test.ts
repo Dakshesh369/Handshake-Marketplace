@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildPagination } from '../src/utils/pagination.js';
 import { hashPassword, verifyPassword } from '../src/utils/password.js';
 import { generateSessionToken, hashSessionToken } from '../src/utils/session.js';
@@ -9,6 +9,11 @@ import {
   projectListQuerySchema as projectQuerySchema,
 } from '../src/validators/project.schemas.js';
 import { registerSchema } from '../src/validators/auth.schemas.js';
+import {
+  publishNotificationUpdate,
+  subscribeToNotifications,
+} from '../src/services/notification.events.js';
+import { pushSubscriptionSchema } from '../src/validators/push.schemas.js';
 
 const validProject = {
   title: 'A sufficiently long project title',
@@ -89,6 +94,45 @@ describe('pagination', () => {
       totalPages: 3,
     });
     expect(buildPagination(1, 12, 0).totalPages).toBe(1);
+  });
+});
+
+describe('notification event subscriptions', () => {
+  it('only publishes to the matching user and stops after unsubscribe', () => {
+    const aliceListener = vi.fn();
+    const bobListener = vi.fn();
+    const unsubscribe = subscribeToNotifications('alice', aliceListener);
+    subscribeToNotifications('bob', bobListener);
+
+    publishNotificationUpdate('alice');
+    expect(aliceListener).toHaveBeenCalledOnce();
+    expect(bobListener).not.toHaveBeenCalled();
+
+    unsubscribe();
+    publishNotificationUpdate('alice');
+    expect(aliceListener).toHaveBeenCalledOnce();
+  });
+});
+
+describe('push subscription validation', () => {
+  it('accepts secure browser push endpoints and rejects arbitrary hosts', () => {
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test-subscription',
+      keys: { p256dh: 'public-key', auth: 'auth-secret' },
+    };
+    expect(pushSubscriptionSchema.safeParse(subscription).success).toBe(true);
+    expect(
+      pushSubscriptionSchema.safeParse({
+        ...subscription,
+        endpoint: 'http://127.0.0.1/internal',
+      }).success,
+    ).toBe(false);
+    expect(
+      pushSubscriptionSchema.safeParse({
+        ...subscription,
+        endpoint: 'https://127.0.0.1/internal',
+      }).success,
+    ).toBe(false);
   });
 });
 

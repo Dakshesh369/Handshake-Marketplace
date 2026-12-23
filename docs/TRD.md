@@ -442,7 +442,7 @@ Tests use a dedicated database. The suite truncates only `folio_test`; it never 
 - Session auth depends on cookies; cross-site third-party embedding is unsupported (by design).
 - Local assistant mode is deterministic and rule-based; free-form generative quality requires an AI provider key.
 - In-memory rate limiting and no distributed locks; suitable for single-instance MVP.
-- No email verification/password reset, payments, file uploads, reviews, or user-to-user messaging.
-- USD only; budgets are stored in cents and are informational, not financial transactions.
+- No email verification/password reset, Checkout UI, freelancer payouts, file uploads, reviews, or user-to-user messaging.
+- Razorpay payment APIs create and verify INR orders from accepted proposal amounts; other currencies are not implicitly converted.
 - SQLite is not supported; PostgreSQL-specific constraints are used.
 - AI tool loop is synchronous with a request timeout; very long generations may time out and fall back.

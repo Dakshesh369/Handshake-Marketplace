@@ -40,15 +40,20 @@ export const registerFormSchema = z
   });
 export type RegisterFormValues = z.infer<typeof registerFormSchema>;
 
-const dollarAmount = (message: string, minimum: number, maximum: number) =>
+const amountValue = (message: string, minimum: number, maximum: number) =>
   z
     .string()
     .trim()
     .min(1, message)
     .refine((value) => Number.isFinite(Number(value)), 'Enter a number.')
-    .refine((value) => Number(value) >= minimum, `Enter at least $${minimum.toLocaleString()}.`)
-    .refine((value) => Number(value) <= maximum, `Enter an amount under $${maximum.toLocaleString()}.`);
-
+    .refine(
+      (value) => Number(value) >= minimum,
+      `Enter at least ${minimum.toLocaleString()}.`,
+    )
+    .refine(
+      (value) => Number(value) <= maximum,
+      `Enter an amount under ${maximum.toLocaleString()}.`,
+    );
 const optionalUrl = (message: string) =>
   z
     .string()
@@ -72,8 +77,9 @@ export const projectFormSchema = z
       .min(80, 'Describe the project in at least 80 characters.')
       .max(8000, 'Description must be 8,000 characters or fewer.'),
     category: z.enum(PROJECT_CATEGORIES, { message: 'Choose a category.' }),
-    budgetMin: dollarAmount('Enter a minimum budget.', 50, 1_000_000),
-    budgetMax: dollarAmount('Enter a maximum budget.', 50, 1_000_000),
+    budgetMin: amountValue('Enter a minimum budget.', 50, 1_000_000),
+    budgetMax: amountValue('Enter a maximum budget.', 50, 1_000_000),
+    currency: z.enum(['INR', 'USD']),
     deadline: z
       .string()
       .trim()
@@ -100,7 +106,7 @@ export const proposalFormSchema = z.object({
     .trim()
     .min(80, 'Write at least 80 characters so the client can evaluate your fit.')
     .max(5000, 'Cover letter must be 5,000 characters or fewer.'),
-  bid: dollarAmount('Enter your bid.', 1, 1_000_000),
+  bid: amountValue('Enter your bid.', 1, 1_000_000),
   estimatedDays: z
     .string()
     .trim()

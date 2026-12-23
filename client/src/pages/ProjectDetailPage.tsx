@@ -385,7 +385,7 @@ export function ProjectDetailPage() {
                         label="Your bid"
                         required
                         inputMode="decimal"
-                        prefix="$"
+                        prefix={project.currency === 'INR' ? '₹' : '$'}
                         placeholder="1,500"
                         error={errors.bid?.message}
                         hint="Enter the total you would charge for the scope."

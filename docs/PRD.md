@@ -118,6 +118,8 @@ Handshake solves this by combining a structured marketplace database with an ass
 - FR-30: Admins see platform counts and moderation tools.
 - FR-31: Proposal submission, acceptance, rejection, and completion create persisted notifications for the affected user.
 - FR-32: Notifications can be marked read individually or all at once.
+- FR-33: New notifications update the recipient’s unread badge and open notification list in real time.
+- FR-42: Users can opt in to browser push notifications on subscribed devices.
 
 ### 8.6 AI Marketplace Assistant
 - FR-33: Authenticated users can hold persisted conversations with the assistant.
@@ -235,8 +237,8 @@ The assistant never executes arbitrary SQL. Tool arguments are validated with Zo
 ## 14. Product constraints
 
 - **Recovered archive limitation:** no source survived; this is a rebuild using recovered design tokens, not a restoration.
-- **Assumption:** English-only, USD-only, remote-first marketplace.
-- **Assumption:** platform does not process payments in MVP; budgets and bids are informational.
+- **Assumption:** English-only, remote-first marketplace. Razorpay payment orders currently support INR projects only; other currencies are not converted.
+- **Assumption:** Server-side Razorpay order, signature verification, payment-status, and webhook APIs are implemented. Checkout UI and freelancer payouts remain outside this release.
 - **Assumption:** no user-to-user messaging in MVP; the only conversational UI is with the assistant.
 - **Technical:** AI provider is optional; without credentials the assistant runs in deterministic local mode. A provider key is required for free-form LLM responses.
 - **Deployment:** PostgreSQL must be reachable; single Node process is sufficient for MVP scale.
@@ -288,5 +290,5 @@ The assistant never executes arbitrary SQL. Tool arguments are validated with Zo
 
 - **A-01:** Brand name “Handshake”, the handshake mark/wordmark, and the tagline “Post Work. Find Work. Shake On It.” were supplied by the client for the rebuild; the archive contained no surviving brand text or logo asset.
 - **A-02:** The recovered CSS is the only visual source; tokens were extracted exactly and CTA teal was darkened one step (`teal-600`) for WCAG contrast.
-- **PD-01:** Whether to add payments and user messaging is deferred until product validation.
+- **PD-01:** Payment-provider expansion, Checkout UI, freelancer payouts, and user messaging remain deferred until product validation.
 - **PD-02:** AI provider choice is configuration-driven; no vendor lock-in beyond the OpenAI-compatible chat format.

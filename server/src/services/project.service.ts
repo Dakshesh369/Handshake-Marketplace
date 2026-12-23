@@ -116,6 +116,7 @@ export async function createProject(user: Pick<User, 'id' | 'role'>, input: Crea
         category: input.category,
         budgetMinCents: input.budgetMinCents,
         budgetMaxCents: input.budgetMaxCents,
+        currency: input.currency,
         deadline: input.deadline ?? null,
         status: 'OPEN',
         skills: {
@@ -168,6 +169,7 @@ export async function updateProject(
   if (input.category !== undefined) data.category = input.category;
   if (input.budgetMinCents !== undefined) data.budgetMinCents = input.budgetMinCents;
   if (input.budgetMaxCents !== undefined) data.budgetMaxCents = input.budgetMaxCents;
+  if (input.currency !== undefined) data.currency = input.currency;
   if (input.deadline !== undefined) data.deadline = input.deadline;
 
   await prisma.$transaction(async (tx) => {

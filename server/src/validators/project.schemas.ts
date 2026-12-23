@@ -78,7 +78,10 @@ const baseProjectFields = {
 };
 
 export const createProjectSchema = z
-  .object(baseProjectFields)
+  .object({
+    ...baseProjectFields,
+    currency: z.enum(['INR', 'USD']).default('INR'),
+  })
   .refine((data) => data.budgetMaxCents >= data.budgetMinCents, {
     message: 'Maximum budget must be at least the minimum budget.',
     path: ['budgetMaxCents'],
@@ -91,6 +94,7 @@ export const updateProjectSchema = z
     category: baseProjectFields.category.optional(),
     budgetMinCents: baseProjectFields.budgetMinCents.optional(),
     budgetMaxCents: baseProjectFields.budgetMaxCents.optional(),
+    currency: z.enum(['INR', 'USD']).optional(),
     deadline: deadlineSchema,
     skillIds: baseProjectFields.skillIds.optional(),
   })

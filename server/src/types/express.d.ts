@@ -13,6 +13,7 @@ declare global {
       };
       sessionId?: string;
       authChecked?: boolean;
+      rawBody?: Buffer;
       validated?: {
         body?: unknown;
         query?: unknown;

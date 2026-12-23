@@ -1,5 +1,6 @@
+import { createHmac } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
 import { loginLimiter } from '../src/middleware/rateLimits.js';
 import {
@@ -604,6 +605,96 @@ describe('proposals', () => {
     ).toBe(false);
   });
 
+  it('creates a database-priced Razorpay order and verifies payment status', async () => {
+    await prisma.project.update({
+      where: { id: openProject1.id },
+      data: { currency: 'INR' },
+    });
+    const acceptedProposal = await prisma.proposal.findUniqueOrThrow({
+      where: { id: fionaProposalId },
+      select: { bidAmountCents: true },
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const isOrderRequest = url === 'https://api.razorpay.com/v1/orders';
+      return new Response(
+        JSON.stringify(
+          isOrderRequest
+            ? {
+                id: 'order_test_handshake',
+                amount: acceptedProposal.bidAmountCents,
+                currency: 'INR',
+                status: 'created',
+              }
+            : {
+                id: 'pay_test_handshake',
+                order_id: 'order_test_handshake',
+                amount: acceptedProposal.bidAmountCents,
+                currency: 'INR',
+                status: 'captured',
+              },
+        ),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    try {
+      const wrongOwner = await bobAgent
+        .post('/api/payments/create-order')
+        .send({ projectId: openProject1.id });
+      expect(wrongOwner.status).toBe(403);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const created = await aliceAgent
+        .post('/api/payments/create-order')
+        .send({ projectId: openProject1.id });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({
+        orderId: 'order_test_handshake',
+        amount: acceptedProposal.bidAmountCents,
+        currency: 'INR',
+        keyId: process.env.RAZORPAY_KEY_ID,
+      });
+
+      const duplicate = await aliceAgent
+        .post('/api/payments/create-order')
+        .send({ projectId: openProject1.id });
+      expect(duplicate.status).toBe(201);
+      expect(duplicate.body.paymentId).toBe(created.body.paymentId);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      const keySecret = process.env.RAZORPAY_KEY_SECRET!;
+      const razorpayPaymentId = 'pay_test_handshake';
+      const checkoutSignature = createHmac('sha256', keySecret)
+        .update(`${created.body.orderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      const verified = await aliceAgent.post('/api/payments/verify').send({
+        paymentId: created.body.paymentId,
+        razorpay_order_id: created.body.orderId,
+        razorpay_payment_id: razorpayPaymentId,
+        razorpay_signature: checkoutSignature,
+      });
+      expect(verified.status).toBe(200);
+      expect(verified.body.payment.status).toBe('PAID');
+      expect(verified.body.payment.amountMinor).toBe(acceptedProposal.bidAmountCents);
+
+      const paymentStatus = await fionaAgent.get(`/api/payments/${created.body.paymentId}`);
+      expect(paymentStatus.status).toBe(200);
+      expect(paymentStatus.body.payment.status).toBe('PAID');
+
+      const projectPayment = await aliceAgent.get(`/api/payments/project/${openProject1.id}`);
+      expect(projectPayment.status).toBe(200);
+      expect(projectPayment.body.payment.id).toBe(created.body.paymentId);
+
+      const alreadyPaid = await aliceAgent
+        .post('/api/payments/create-order')
+        .send({ projectId: openProject1.id });
+      expect(alreadyPaid.status).toBe(409);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it('completes projects only for their owner and only while in progress', async () => {
     const freelancer = await fionaAgent.post(`/api/projects/${openProject1.id}/complete`);
     expect(freelancer.status).toBe(403);
@@ -629,6 +720,52 @@ describe('proposals', () => {
 });
 
 describe('notifications', () => {
+  it('requires authentication for push subscription management', async () => {
+    const publicKey = await request(app).get('/api/notifications/push/public-key');
+    expect(publicKey.status).toBe(401);
+
+    const subscription = await request(app)
+      .post('/api/notifications/push/subscriptions')
+      .send({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/test-subscription',
+        keys: { p256dh: 'public-key', auth: 'auth-secret' },
+      });
+    expect(subscription.status).toBe(401);
+  });
+
+  it('stores and removes only the signed-in user’s push subscription', async () => {
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/alice-test-subscription',
+      keys: { p256dh: 'public-key', auth: 'auth-secret' },
+    };
+    const saved = await aliceAgent.post('/api/notifications/push/subscriptions').send(subscription);
+    expect(saved.status).toBe(204);
+
+    const foreignRemoval = await fionaAgent
+      .post('/api/notifications/push/unsubscribe')
+      .send({ endpoint: subscription.endpoint });
+    expect(foreignRemoval.status).toBe(204);
+    expect(
+      await prisma.pushSubscription.findUnique({
+        where: { endpoint: subscription.endpoint },
+        select: { userId: true },
+      }),
+    ).toMatchObject({ userId: alice.id });
+
+    const removed = await aliceAgent
+      .post('/api/notifications/push/unsubscribe')
+      .send({ endpoint: subscription.endpoint });
+    expect(removed.status).toBe(204);
+    expect(
+      await prisma.pushSubscription.findUnique({ where: { endpoint: subscription.endpoint } }),
+    ).toBeNull();
+  });
+
+  it('requires authentication for the live notification stream', async () => {
+    const response = await request(app).get('/api/notifications/stream');
+    expect(response.status).toBe(401);
+  });
+
   it('marks notifications read without leaking other users’ notifications', async () => {
     const list = await aliceAgent.get('/api/notifications');
     expect(list.status).toBe(200);

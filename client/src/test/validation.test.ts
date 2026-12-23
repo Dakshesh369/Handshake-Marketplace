@@ -15,6 +15,7 @@ const validProject = {
   category: 'Web Development' as const,
   budgetMin: '2000',
   budgetMax: '4500',
+  currency: 'INR' as const,
   deadline: '',
   skillIds: ['skill-1'],
 };

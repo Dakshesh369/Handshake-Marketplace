@@ -55,28 +55,38 @@ enum NotificationType {
   SYSTEM
 }
 
-model User {
-  id            String   @id @default(uuid()) @db.Uuid
-  email         String   @unique @db.VarChar(254)
-  passwordHash  String   @db.VarChar(100)
-  name          String   @db.VarChar(80)
-  role          Role     @default(FREELANCER)
-  avatarUrl     String?  @db.VarChar(500)
-  headline      String?  @db.VarChar(160)
-  bio           String?  @db.Text
-  location      String?  @db.VarChar(120)
-  isSuspended   Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
 
-  sessions          Session[]
-  clientProfile     ClientProfile?
-  freelancerProfile FreelancerProfile?
-  clientProjects    Project[]         @relation("ClientProjects")
-  assignedProjects  Project[]         @relation("AssignedProjects")
-  proposals         Proposal[]
-  conversations     Conversation[]
-  notifications     Notification[]
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(254)
+  passwordHash String   @db.VarChar(100)
+  name         String   @db.VarChar(80)
+  role         Role     @default(FREELANCER)
+  avatarUrl    String?  @db.VarChar(500)
+  headline     String?  @db.VarChar(160)
+  bio          String?  @db.Text
+  location     String?  @db.VarChar(120)
+  isSuspended  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions           Session[]
+  clientProfile      ClientProfile?
+  freelancerProfile  FreelancerProfile?
+  clientProjects     Project[]          @relation("ClientProjects")
+  assignedProjects   Project[]          @relation("AssignedProjects")
+  proposals          Proposal[]
+  conversations      Conversation[]
+  notifications      Notification[]
+  clientPayments     Payment[]          @relation("ClientPayments")
+  freelancerPayments Payment[]          @relation("FreelancerPayments")
+  pushSubscriptions  PushSubscription[]
 
   @@index([role])
   @@index([createdAt])
@@ -120,7 +130,7 @@ model FreelancerProfile {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   skills FreelancerSkill[]
 }
 
@@ -161,11 +171,12 @@ model Project {
   updatedAt            DateTime      @updatedAt
   completedAt          DateTime?
 
-  client             User            @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Restrict)
-  assignedFreelancer User?           @relation("AssignedProjects", fields: [assignedFreelancerId], references: [id], onDelete: SetNull)
+  client             User           @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Restrict)
+  assignedFreelancer User?          @relation("AssignedProjects", fields: [assignedFreelancerId], references: [id], onDelete: SetNull)
   skills             ProjectSkill[]
   proposals          Proposal[]
   notifications      Notification[]
+  payments           Payment[]
 
   @@index([status, createdAt(sort: Desc)])
   @@index([clientId, updatedAt(sort: Desc)])
@@ -196,8 +207,9 @@ model Proposal {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  freelancer User    @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  freelancer User     @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  payment    Payment?
 
   @@unique([projectId, freelancerId])
   @@index([projectId, status])
@@ -246,4 +258,42 @@ model Notification {
 
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@index([projectId])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique @db.Text
+  p256dh    String   @db.VarChar(256)
+  auth      String   @db.VarChar(128)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  projectId         String        @db.Uuid
+  proposalId        String        @unique @db.Uuid
+  clientId          String        @db.Uuid
+  freelancerId      String        @db.Uuid
+  amountMinor       Int
+  currency          String        @db.Char(3)
+  razorpayOrderId   String?       @unique @db.VarChar(64)
+  razorpayPaymentId String?       @unique @db.VarChar(64)
+  status            PaymentStatus @default(PENDING)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  proposal   Proposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  client     User     @relation("ClientPayments", fields: [clientId], references: [id], onDelete: Restrict)
+  freelancer User     @relation("FreelancerPayments", fields: [freelancerId], references: [id], onDelete: Restrict)
+
+  @@index([projectId])
+  @@index([clientId])
+  @@index([freelancerId])
+  @@index([status, createdAt])
 }

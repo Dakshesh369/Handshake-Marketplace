@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Ban,
   Bell,
+  BellOff,
   CheckCheck,
   CheckCircle2,
   FileText,
@@ -27,6 +28,17 @@ import {
   Skeleton,
   Tabs,
 } from '../components/ui';
+
+function decodeApplicationServerKey(value: string): ArrayBuffer {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  const binary = window.atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+}
 
 const ICONS: Record<NotificationType, typeof Bell> = {
   PROPOSAL_RECEIVED: MessageSquare,
@@ -122,6 +134,42 @@ export function NotificationsPage() {
   const [filter, setFilter] = useState<'ALL' | 'UNREAD'>('ALL');
   const [markingAll, setMarkingAll] = useState(false);
   const [markingId, setMarkingId] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const pushSupported =
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    'PushManager' in window &&
+    'serviceWorker' in navigator;
+
+  useEffect(() => {
+    const refresh = () => resource.reload();
+    window.addEventListener('handshake:notification-received', refresh);
+    return () => window.removeEventListener('handshake:notification-received', refresh);
+  }, [resource.reload]);
+
+  useEffect(() => {
+    if (!pushSupported || Notification.permission !== 'granted') return;
+    let active = true;
+    navigator.serviceWorker
+      .getRegistration('/')
+      .then((registration) => registration?.pushManager.getSubscription())
+      .then((subscription) => {
+        if (active) setPushEnabled(subscription !== null && subscription !== undefined);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          toast({
+            title: 'Could not check phone notification settings',
+            description: error instanceof Error ? error.message : undefined,
+            tone: 'error',
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [pushSupported, toast]);
 
   const notifications = resource.data?.notifications ?? [];
   const unreadCount = resource.data?.unreadCount ?? 0;
@@ -192,6 +240,72 @@ export function NotificationsPage() {
     if (item.link) navigate(item.link);
   }
 
+  async function togglePhoneNotifications() {
+    setPushBusy(true);
+    try {
+      if (!pushSupported) {
+        throw new Error('This browser does not support push notifications.');
+      }
+      if (!window.isSecureContext) {
+        throw new Error('Phone notifications require a secure HTTPS connection.');
+      }
+
+      if (pushEnabled) {
+        const registration = await navigator.serviceWorker.getRegistration('/');
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          await notificationsApi.removePushSubscription(subscription.endpoint);
+          const unsubscribed = await subscription.unsubscribe();
+          if (!unsubscribed) throw new Error('The browser could not disable push for this device.');
+        }
+        setPushEnabled(false);
+        toast({ title: 'Phone notifications disabled', tone: 'success' });
+        return;
+      }
+
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        throw new Error(
+          permission === 'denied'
+            ? 'Notifications are blocked in your browser settings. Allow them for Handshake, then try again.'
+            : 'Allow notifications to receive Handshake updates on this device.',
+        );
+      }
+
+      const { publicKey } = await notificationsApi.pushPublicKey();
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(publicKey),
+        }));
+      const serialized = subscription.toJSON();
+      if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys.auth) {
+        throw new Error('The browser returned an incomplete push subscription.');
+      }
+      await notificationsApi.savePushSubscription({
+        endpoint: serialized.endpoint,
+        keys: {
+          p256dh: serialized.keys.p256dh,
+          auth: serialized.keys.auth,
+        },
+      });
+      setPushEnabled(true);
+      toast({ title: 'Phone notifications enabled', tone: 'success' });
+    } catch (error) {
+      toast({
+        title: pushEnabled
+          ? 'Could not disable phone notifications'
+          : 'Could not enable phone notifications',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   return (
     <div className="container-handshake">
       <PageHeader
@@ -212,6 +326,35 @@ export function NotificationsPage() {
           </>
         }
       />
+
+      <Card className="mt-5 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
+            {pushEnabled ? (
+              <Bell aria-hidden="true" size={18} />
+            ) : (
+              <BellOff aria-hidden="true" size={18} />
+            )}
+          </span>
+          <div>
+            <h2 className="text-sm font-semibold text-navy-900">Phone notifications</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-ink-600">
+              {pushSupported
+                ? 'Get project and proposal updates even when Handshake is not open. On iPhone or iPad, add Handshake to your Home Screen first (iOS/iPadOS 16.4 or later).'
+                : 'This browser does not support system push notifications. In-app updates still work while Handshake is open.'}
+            </p>
+          </div>
+        </div>
+        {pushSupported ? (
+          <Button
+            variant={pushEnabled ? 'secondary' : 'primary'}
+            loading={pushBusy}
+            onClick={togglePhoneNotifications}
+          >
+            {pushEnabled ? 'Disable on this device' : 'Enable on this device'}
+          </Button>
+        ) : null}
+      </Card>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <Tabs

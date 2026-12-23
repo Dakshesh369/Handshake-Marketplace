@@ -30,3 +30,6 @@ test-results/
 
 # Local database volume (when not using a named Docker volume)
 pgdata/
+
+# Vercel local state
+.vercel/

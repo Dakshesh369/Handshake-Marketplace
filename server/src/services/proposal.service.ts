@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma.js';
 import type { CreateProposalInput } from '../validators/proposal.schemas.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 import { proposalInclude, serializeProposal } from '../utils/dto.js';
+import { dispatchNotification } from './notification.events.js';
 
 async function fetchProposal(proposalId: string) {
   const proposal = await prisma.proposal.findUnique({
@@ -61,6 +62,11 @@ export async function submitProposal(
       link: `/projects/${project.id}`,
       projectId: project.id,
     },
+  });
+  dispatchNotification(project.clientId, {
+    title: 'New proposal on your project',
+    body: `${user.name} submitted a proposal for “${project.title}”.`,
+    link: `/projects/${project.id}`,
   });
 
   return serializeProposal(await fetchProposal(created.id));
@@ -125,7 +131,7 @@ export async function acceptProposal(user: Pick<User, 'id' | 'role'>, proposalId
     throw conflict('Only a pending proposal can be accepted.');
   }
 
-  await prisma.$transaction(async (tx) => {
+  const notificationRecipients = await prisma.$transaction(async (tx) => {
     const accepted = await tx.proposal.updateMany({
       where: { id: proposalId, status: 'PENDING' },
       data: { status: 'ACCEPTED' },
@@ -158,27 +164,34 @@ export async function acceptProposal(user: Pick<User, 'id' | 'role'>, proposalId
       });
     }
 
+    const notifications = [
+      {
+        userId: proposal.freelancerId,
+        type: 'PROPOSAL_ACCEPTED' as const,
+        title: 'Your proposal was accepted',
+        body: `Your proposal for “${proposal.project.title}” was accepted. The project is now in progress.`,
+        link: `/projects/${proposal.project.id}`,
+        projectId: proposal.project.id,
+      },
+      ...otherPending.map((other) => ({
+        userId: other.freelancerId,
+        type: 'PROPOSAL_REJECTED' as const,
+        title: 'Proposal update',
+        body: `Another proposal was selected for “${proposal.project.title}”.`,
+        link: `/projects/${proposal.project.id}`,
+        projectId: proposal.project.id,
+      })),
+    ];
+
     await tx.notification.createMany({
-      data: [
-        {
-          userId: proposal.freelancerId,
-          type: 'PROPOSAL_ACCEPTED',
-          title: 'Your proposal was accepted',
-          body: `Your proposal for “${proposal.project.title}” was accepted. The project is now in progress.`,
-          link: `/projects/${proposal.project.id}`,
-          projectId: proposal.project.id,
-        },
-        ...otherPending.map((other) => ({
-          userId: other.freelancerId,
-          type: 'PROPOSAL_REJECTED' as const,
-          title: 'Proposal update',
-          body: `Another proposal was selected for “${proposal.project.title}”.`,
-          link: `/projects/${proposal.project.id}`,
-          projectId: proposal.project.id,
-        })),
-      ],
+      data: notifications,
     });
+    return notifications;
   });
+
+  for (const notification of notificationRecipients) {
+    dispatchNotification(notification.userId, notification);
+  }
 
   return serializeProposal(await fetchProposal(proposalId));
 }
@@ -212,6 +225,11 @@ export async function rejectProposal(user: Pick<User, 'id' | 'role'>, proposalId
       link: `/projects/${proposal.project.id}`,
       projectId: proposal.project.id,
     },
+  });
+  dispatchNotification(proposal.freelancerId, {
+    title: 'Proposal update',
+    body: `Your proposal for “${proposal.project.title}” was not selected.`,
+    link: `/projects/${proposal.project.id}`,
   });
 
   return serializeProposal(await fetchProposal(proposalId));

@@ -40,6 +40,7 @@ const EMPTY_FORM: ProjectFormValues = {
   title: '',
   description: '',
   category: PROJECT_CATEGORIES[0],
+  currency: 'INR',
   budgetMin: '',
   budgetMax: '',
   deadline: '',
@@ -86,7 +87,7 @@ export function ProjectFormPage() {
   const description = watch('description');
   const category = watch('category');
   const selectedSkillIds = watch('skillIds');
-
+  const currency = watch('currency');
   const hydratedProject = useRef(false);
   const appliedStoredDraft = useRef(false);
 
@@ -99,6 +100,7 @@ export function ProjectFormPage() {
       category: project.category as ProjectFormValues['category'],
       budgetMin: centsToDollarInput(project.budgetMinCents),
       budgetMax: centsToDollarInput(project.budgetMaxCents),
+      currency: project.currency as 'INR' | 'USD',
       deadline: project.deadline ? project.deadline.slice(0, 10) : '',
       skillIds: project.skills.map((skill) => skill.id),
     });
@@ -196,6 +198,7 @@ export function ProjectFormPage() {
       category: values.category,
       budgetMinCents: parseDollarsToCents(values.budgetMin),
       budgetMaxCents: parseDollarsToCents(values.budgetMax),
+      currency: values.currency,
       deadline: values.deadline || null,
       skillIds: values.skillIds,
     };
@@ -379,12 +382,23 @@ export function ProjectFormPage() {
               />
             </div>
 
+            <Select
+              label="Currency"
+              required
+              options={[
+                { value: 'INR', label: 'INR (₹) — Indian Rupee' },
+                { value: 'USD', label: 'USD ($) — US Dollar' },
+              ]}
+              error={errors.currency?.message}
+              {...register('currency')}
+            />
+
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 label="Minimum budget"
                 required
                 inputMode="decimal"
-                prefix="$"
+                prefix={currency === 'INR' ? '₹' : '$'}
                 placeholder="2,000"
                 error={errors.budgetMin?.message}
                 hint="The lowest you would accept for this scope."
@@ -394,7 +408,7 @@ export function ProjectFormPage() {
                 label="Maximum budget"
                 required
                 inputMode="decimal"
-                prefix="$"
+                prefix={currency === 'INR' ? '₹' : '$'}
                 placeholder="4,500"
                 error={errors.budgetMax?.message}
                 hint="Your comfortable upper limit, not a blank cheque."
