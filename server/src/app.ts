@@ -20,6 +20,7 @@ import { notificationRouter } from './routes/notification.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
 import { publicRouter } from './routes/public.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
+import { chatRouter } from './routes/chat.routes.js';
 import { paymentRouter } from './routes/payment.routes.js';
 
 export function createApp(): Express {
@@ -123,6 +124,7 @@ export function createApp(): Express {
   app.use('/api/users', userRouter);
   app.use('/api/notifications', notificationRouter);
   app.use('/api/payments', paymentRouter);
+  app.use('/api/chat', chatRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/ai', aiRouter);
 

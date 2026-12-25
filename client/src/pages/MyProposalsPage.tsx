@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Compass, Send, Undo2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Compass, MessageSquare, Send, Undo2 } from 'lucide-react';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { useToast } from '../context/ToastContext';
-import { proposalsApi, usersApi } from '../lib/endpoints';
+import { chatApi, proposalsApi, usersApi } from '../lib/endpoints';
 import { formatRelative, pluralize } from '../lib/format';
 import type { Proposal, ProposalStatus } from '../lib/types';
 import {
@@ -29,8 +29,10 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 ];
 
 export function MyProposalsPage() {
+  const navigate = useNavigate();
   const resource = useAsyncData(async () => (await usersApi.myProposals()).proposals, 'my-proposals');
   const { toast } = useToast();
+  const [openingChatId, setOpeningChatId] = useState<string | null>(null);
   const proposals = resource.data ?? [];
   const [filter, setFilter] = useState<Filter>('ALL');
   const [withdrawTarget, setWithdrawTarget] = useState<Proposal | null>(null);
@@ -52,6 +54,22 @@ export function MyProposalsPage() {
     () => proposals.filter((proposal) => filter === 'ALL' || proposal.status === filter),
     [proposals, filter],
   );
+
+  async function handleOpenChat(proposalId: string) {
+    setOpeningChatId(proposalId);
+    try {
+      const response = await chatApi.openForProposal(proposalId);
+      navigate(`/inbox/${response.conversation.id}`);
+    } catch (error) {
+      toast({
+        title: 'Could not open chat',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setOpeningChatId(null);
+    }
+  }
 
   async function withdraw() {
     if (!withdrawTarget) return;
@@ -159,6 +177,17 @@ export function MyProposalsPage() {
                     >
                       View project
                     </Link>
+                    {proposal.status === 'PENDING' || proposal.status === 'ACCEPTED' ? (
+                      <button
+                        type="button"
+                        disabled={openingChatId === proposal.id}
+                        onClick={() => handleOpenChat(proposal.id)}
+                        className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+                      >
+                        <MessageSquare aria-hidden="true" size={14} />
+                        Message
+                      </button>
+                    ) : null}
                     {proposal.status === 'PENDING' ? (
                       <button
                         type="button"

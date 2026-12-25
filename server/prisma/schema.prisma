@@ -52,6 +52,7 @@ enum NotificationType {
   PROPOSAL_REJECTED
   PROJECT_COMPLETED
   PROJECT_CANCELLED
+  MESSAGE_RECEIVED
   SYSTEM
 }
 
@@ -87,6 +88,7 @@ model User {
   clientPayments     Payment[]          @relation("ClientPayments")
   freelancerPayments Payment[]          @relation("FreelancerPayments")
   pushSubscriptions  PushSubscription[]
+  sentChatMessages   ChatMessage[]      @relation("SentChatMessages")
 
   @@index([role])
   @@index([createdAt])
@@ -207,9 +209,10 @@ model Proposal {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  freelancer User     @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
-  payment    Payment?
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  freelancer   User                 @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  payment      Payment?
+  conversation ProjectConversation?
 
   @@unique([projectId, freelancerId])
   @@index([projectId, status])
@@ -296,4 +299,32 @@ model Payment {
   @@index([clientId])
   @@index([freelancerId])
   @@index([status, createdAt])
+}
+
+model ProjectConversation {
+  id         String   @id @default(uuid()) @db.Uuid
+  proposalId String   @unique @db.Uuid
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  proposal Proposal      @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([updatedAt(sort: Desc)])
+}
+
+model ChatMessage {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  senderId       String    @db.Uuid
+  text           String    @db.Text
+  sentAt         DateTime  @default(now())
+  readAt         DateTime?
+
+  conversation ProjectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User                @relation("SentChatMessages", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, sentAt])
+  @@index([conversationId, readAt])
+  @@index([senderId])
 }

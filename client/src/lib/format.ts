@@ -183,6 +183,7 @@ export const NOTIFICATION_LABELS: Record<NotificationType, string> = {
   PROPOSAL_REJECTED: 'Proposal update',
   PROJECT_COMPLETED: 'Project completed',
   PROJECT_CANCELLED: 'Project cancelled',
+  MESSAGE_RECEIVED: 'Message',
   SYSTEM: 'Handshake',
 };
 

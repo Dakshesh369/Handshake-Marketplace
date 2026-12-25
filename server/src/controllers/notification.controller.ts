@@ -26,9 +26,12 @@ export function streamNotificationsHandler(req: Request, res: Response): void {
   res.write('retry: 5000\n\n');
   res.write(': connected\n\n');
 
-  const unsubscribe = subscribeToNotifications(req.user!.id, () => {
-    if (!res.destroyed && !res.writableEnded) {
+  const unsubscribe = subscribeToNotifications(req.user!.id, (event) => {
+    if (res.destroyed || res.writableEnded) return;
+    if (event.type === 'notification') {
       res.write('event: notification\ndata: {}\n\n');
+    } else {
+      res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
     }
   });
   const heartbeat = setInterval(() => {

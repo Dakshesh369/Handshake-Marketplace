@@ -4,6 +4,9 @@ import type {
   AdminProjectsResponse,
   AdminUsersResponse,
   AiStatus,
+  ChatConversationsResponse,
+  ChatMessage,
+  ChatMessagesResponse,
   ClientOverview,
   ClientProfileResponse,
   ConversationsResponse,
@@ -16,6 +19,7 @@ import type {
   ProfileDraft,
   ProjectBriefDraft,
   ProjectCard,
+  ProjectConversationSummary,
   ProjectDetail,
   ProjectListResponse,
   ProjectPayment,
@@ -135,16 +139,58 @@ export const notificationsApi = {
   }) => api.post<void>('/notifications/push/subscriptions', subscription),
   removePushSubscription: (endpoint: string) =>
     api.post<void>('/notifications/push/unsubscribe', { endpoint }),
-  subscribe: (onNotification: () => void) => {
+  subscribe: (
+    onNotification: () => void,
+    handlers?: {
+      onChatMessage?: (payload: { conversationId: string; proposalId: string; senderId: string }) => void;
+      onChatRead?: (payload: { conversationId: string; readerId: string }) => void;
+    },
+  ) => {
     const source = new EventSource(`${API_BASE}/notifications/stream`, {
       withCredentials: true,
     });
     source.addEventListener('notification', onNotification);
+    if (handlers?.onChatMessage) {
+      source.addEventListener('chat_message', (event) => {
+        try {
+          handlers.onChatMessage?.(JSON.parse((event as MessageEvent<string>).data));
+        } catch {
+          // Ignore malformed SSE payload
+        }
+      });
+    }
+    if (handlers?.onChatRead) {
+      source.addEventListener('chat_read', (event) => {
+        try {
+          handlers.onChatRead?.(JSON.parse((event as MessageEvent<string>).data));
+        } catch {
+          // Ignore malformed SSE payload
+        }
+      });
+    }
     return source;
   },
   markRead: (notificationId: string) =>
     api.patch<void>(`/notifications/${notificationId}/read`),
   markAllRead: () => api.post<void>('/notifications/read-all'),
+};
+
+export const chatApi = {
+  conversations: () => api.get<ChatConversationsResponse>('/chat/conversations'),
+  openForProposal: (proposalId: string) =>
+    api.post<{ conversation: ProjectConversationSummary }>(
+      `/chat/proposals/${proposalId}/conversation`,
+    ),
+  messages: (conversationId: string) =>
+    api.get<ChatMessagesResponse>(`/chat/conversations/${conversationId}/messages`),
+  sendMessage: (conversationId: string, text: string) =>
+    api.post<{ message: ChatMessage }>(`/chat/conversations/${conversationId}/messages`, {
+      text,
+    }),
+  markRead: (conversationId: string) =>
+    api.post<{ markedCount: number; readAt: string }>(
+      `/chat/conversations/${conversationId}/read`,
+    ),
 };
 
 export const adminApi = {

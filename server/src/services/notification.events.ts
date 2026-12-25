@@ -1,13 +1,27 @@
 import { logger } from '../config/logger.js';
 import { sendPushNotification, type PushNotificationPayload } from './push.service.js';
 
-type NotificationListener = () => void;
+export type UserStreamEvent =
+  | { type: 'notification' }
+  | {
+      type: 'chat_message';
+      conversationId: string;
+      proposalId: string;
+      senderId: string;
+    }
+  | {
+      type: 'chat_read';
+      conversationId: string;
+      readerId: string;
+    };
 
-const listenersByUser = new Map<string, Set<NotificationListener>>();
+type UserStreamListener = (event: UserStreamEvent) => void;
+
+const listenersByUser = new Map<string, Set<UserStreamListener>>();
 
 export function subscribeToNotifications(
   userId: string,
-  listener: NotificationListener,
+  listener: UserStreamListener,
 ): () => void {
   let listeners = listenersByUser.get(userId);
   if (!listeners) {
@@ -28,7 +42,18 @@ export function subscribeToNotifications(
 }
 
 export function publishNotificationUpdate(userId: string): void {
-  for (const listener of listenersByUser.get(userId) ?? []) listener();
+  for (const listener of listenersByUser.get(userId) ?? []) {
+    listener({ type: 'notification' });
+  }
+}
+
+export function publishChatEvent(
+  userId: string,
+  event: Extract<UserStreamEvent, { type: 'chat_message' | 'chat_read' }>,
+): void {
+  for (const listener of listenersByUser.get(userId) ?? []) {
+    listener(event);
+  }
 }
 
 export function dispatchNotification(

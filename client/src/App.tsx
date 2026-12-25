@@ -17,6 +17,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { FreelancerProfilePage } from './pages/FreelancerProfilePage';
 import { ClientProfilePage } from './pages/ClientProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { InboxPage } from './pages/InboxPage';
 import { AssistantPage } from './pages/AssistantPage';
 import { AdminPage } from './pages/AdminPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -112,6 +113,22 @@ export function App() {
                 element={
                   <RequireAuth>
                     <NotificationsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="inbox"
+                element={
+                  <RequireAuth>
+                    <InboxPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="inbox/:conversationId"
+                element={
+                  <RequireAuth>
+                    <InboxPage />
                   </RequireAuth>
                 }
               />

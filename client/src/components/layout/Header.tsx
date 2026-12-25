@@ -5,12 +5,13 @@ import {
   ChevronDown,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Settings,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { notificationsApi } from '../../lib/endpoints';
+import { chatApi, notificationsApi } from '../../lib/endpoints';
 import { Avatar, buttonClasses, Skeleton } from '../ui';
 import { Brand } from './Brand';
 
@@ -39,6 +40,7 @@ export function Header() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function Header() {
   useEffect(() => {
     if (!user) {
       setUnread(0);
+      setChatUnread(0);
       return;
     }
     let active = true;
@@ -59,23 +62,50 @@ export function Header() {
         })
         .catch(() => undefined);
     };
+    const loadChat = () => {
+      chatApi
+        .conversations()
+        .then((response) => {
+          if (active) setChatUnread(response.totalUnreadCount);
+        })
+        .catch(() => undefined);
+    };
     const onNotification = () => {
       window.dispatchEvent(new Event('handshake:notifications-changed'));
       window.dispatchEvent(new Event('handshake:notification-received'));
     };
+    const onChatMessage = (payload: { conversationId: string; proposalId: string; senderId: string }) => {
+      loadChat();
+      window.dispatchEvent(new CustomEvent('handshake:chat-message', { detail: payload }));
+    };
+    const onChatRead = (payload: { conversationId: string; readerId: string }) => {
+      loadChat();
+      window.dispatchEvent(new CustomEvent('handshake:chat-read', { detail: payload }));
+    };
     load();
+    loadChat();
     const source =
-      typeof EventSource === 'undefined' ? null : notificationsApi.subscribe(onNotification);
-    source?.addEventListener('open', load);
+      typeof EventSource === 'undefined'
+        ? null
+        : notificationsApi.subscribe(onNotification, { onChatMessage, onChatRead });
+    source?.addEventListener('open', () => {
+      load();
+      loadChat();
+    });
     const interval = window.setInterval(() => {
-      if (!source || source.readyState !== EventSource.OPEN) load();
+      if (!source || source.readyState !== EventSource.OPEN) {
+        load();
+        loadChat();
+      }
     }, 60_000);
     window.addEventListener('handshake:notifications-changed', load);
+    window.addEventListener('handshake:chat-changed', loadChat);
     return () => {
       active = false;
       window.clearInterval(interval);
       source?.close();
       window.removeEventListener('handshake:notifications-changed', load);
+      window.removeEventListener('handshake:chat-changed', loadChat);
     };
   }, [user]);
 
@@ -111,6 +141,18 @@ export function Header() {
               </span>
             </NavItem>
             {user ? <NavItem to={dashboardPath}>Dashboard</NavItem> : null}
+            {user ? (
+              <NavItem to="/inbox">
+                <span className="inline-flex items-center gap-1.5">
+                  Inbox
+                  {chatUnread > 0 ? (
+                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-teal-600 px-1 text-[10px] font-bold leading-none text-white">
+                      {chatUnread > 9 ? '9+' : chatUnread}
+                    </span>
+                  ) : null}
+                </span>
+              </NavItem>
+            ) : null}
           </nav>
         </div>
 
@@ -119,7 +161,22 @@ export function Header() {
             <Skeleton className="h-9 w-24 rounded-full" />
           ) : user ? (
             <>
+            {user ? (
               <Link
+                to="/inbox"
+                className="relative grid h-10 w-10 place-items-center rounded-full text-ink-600 transition hover:bg-paper-100 hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 md:hidden"
+                aria-label={chatUnread > 0 ? `Inbox, ${chatUnread} unread` : 'Inbox'}
+              >
+                <MessageSquare aria-hidden="true" size={19} />
+                {chatUnread > 0 ? (
+                  <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-teal-600 px-1 text-[9px] font-bold leading-none text-white">
+                    {chatUnread > 9 ? '9+' : chatUnread}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
+
+            <Link
                 to="/notifications"
                 className="relative grid h-10 w-10 place-items-center rounded-full text-ink-600 transition hover:bg-paper-100 hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}

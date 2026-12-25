@@ -46,6 +46,7 @@ const ICONS: Record<NotificationType, typeof Bell> = {
   PROPOSAL_REJECTED: XCircle,
   PROJECT_COMPLETED: PartyPopper,
   PROJECT_CANCELLED: Ban,
+  MESSAGE_RECEIVED: MessageSquare,
   SYSTEM: FileText,
 };
 
@@ -55,6 +56,7 @@ const TONES: Record<NotificationType, string> = {
   PROPOSAL_REJECTED: 'bg-rose-50 text-rose-600',
   PROJECT_COMPLETED: 'bg-teal-50 text-teal-700',
   PROJECT_CANCELLED: 'bg-rose-50 text-rose-600',
+  MESSAGE_RECEIVED: 'bg-teal-50 text-teal-700',
   SYSTEM: 'bg-navy-900/[0.06] text-navy-800',
 };
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -21,7 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { aiApi, paymentsApi, projectsApi, proposalsApi } from '../lib/endpoints';
+import { aiApi, chatApi, paymentsApi, projectsApi, proposalsApi } from '../lib/endpoints';
 import { loadRazorpayCheckout } from '../lib/razorpay';
 import type { ProjectPayment } from '../lib/types';
 import { ApiError } from '../lib/api';
@@ -53,6 +53,7 @@ import { ConfirmDialog } from '../components/ui/Dialog';
 
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
   const resource = useAsyncData(
@@ -545,11 +546,32 @@ export function ProjectDetailPage() {
                 with an estimated {pluralize(project.myProposal.estimatedDays, 'day')}. Submitted{' '}
                 {formatRelative(project.myProposal.createdAt)}.
               </p>
-              {project.myProposal.status === 'PENDING' ? (
+              {project.myProposal.status === 'PENDING' || project.myProposal.status === 'ACCEPTED' ? (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => setConfirm('withdraw')}>
-                    Withdraw proposal
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        const response = await chatApi.openForProposal(project.myProposal!.id);
+                        navigate(`/inbox/${response.conversation.id}`);
+                      } catch (error) {
+                        toast({
+                          title: 'Could not open chat',
+                          description: error instanceof Error ? error.message : undefined,
+                          tone: 'error',
+                        });
+                      }
+                    }}
+                  >
+                    <MessageSquare aria-hidden="true" size={14} />
+                    Message client
                   </Button>
+                  {project.myProposal.status === 'PENDING' ? (
+                    <Button variant="secondary" size="sm" onClick={() => setConfirm('withdraw')}>
+                      Withdraw proposal
+                    </Button>
+                  ) : null}
                   <Link
                     to="/dashboard/proposals"
                     className={buttonClasses({ variant: 'ghost', size: 'sm' })}

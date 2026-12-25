@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle2,
   FileText,
   Inbox,
+  MessageSquare,
   PencilLine,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { useToast } from '../context/ToastContext';
-import { projectsApi, proposalsApi } from '../lib/endpoints';
+import { chatApi, projectsApi, proposalsApi } from '../lib/endpoints';
 import { formatBudget, pluralize } from '../lib/format';
 import type { Proposal, ProposalStatus } from '../lib/types';
 import {
@@ -42,7 +43,9 @@ type Decision = { type: 'accept' | 'reject'; proposal: Proposal };
 
 export function ManageProposalsPage() {
   const { projectId = '' } = useParams();
+  const navigate = useNavigate();
   const { toast } = useToast();
+  const [openingChatId, setOpeningChatId] = useState<string | null>(null);
   const resource = useAsyncData(
     async () => {
       const [projectResponse, proposalResponse] = await Promise.all([
@@ -79,6 +82,22 @@ export function ManageProposalsPage() {
     () => proposals.filter((proposal) => filter === 'ALL' || proposal.status === filter),
     [proposals, filter],
   );
+
+  async function handleOpenChat(proposalId: string) {
+    setOpeningChatId(proposalId);
+    try {
+      const response = await chatApi.openForProposal(proposalId);
+      navigate(`/inbox/${response.conversation.id}`);
+    } catch (error) {
+      toast({
+        title: 'Could not open chat',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setOpeningChatId(null);
+    }
+  }
 
   async function confirmDecision() {
     if (!decision) return;
@@ -310,36 +329,49 @@ export function ManageProposalsPage() {
                 proposal={proposal}
                 defaultExpanded={proposal.status === 'PENDING'}
                 actions={
-                  proposal.status === 'PENDING' && canDecide ? (
-                    <>
-                      <Badge tone="amber">Your decision</Badge>
+                  <>
+                    {(proposal.status === 'PENDING' || proposal.status === 'ACCEPTED') && canDecide ? (
                       <button
                         type="button"
-                        onClick={() => setDecision({ type: 'reject', proposal })}
+                        disabled={openingChatId === proposal.id}
+                        onClick={() => handleOpenChat(proposal.id)}
                         className={buttonClasses({ variant: 'secondary', size: 'sm' })}
                       >
-                        <XCircle aria-hidden="true" size={14} />
-                        Decline
+                        <MessageSquare aria-hidden="true" size={14} />
+                        Message
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setDecision({ type: 'accept', proposal })}
-                        className={buttonClasses({ variant: 'teal', size: 'sm' })}
-                      >
+                    ) : null}
+                    {proposal.status === 'PENDING' && canDecide ? (
+                      <>
+                        <Badge tone="amber">Your decision</Badge>
+                        <button
+                          type="button"
+                          onClick={() => setDecision({ type: 'reject', proposal })}
+                          className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+                        >
+                          <XCircle aria-hidden="true" size={14} />
+                          Decline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDecision({ type: 'accept', proposal })}
+                          className={buttonClasses({ variant: 'teal', size: 'sm' })}
+                        >
+                          <CheckCircle2 aria-hidden="true" size={14} />
+                          Accept proposal
+                        </button>
+                      </>
+                    ) : proposal.status === 'ACCEPTED' ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
                         <CheckCircle2 aria-hidden="true" size={14} />
-                        Accept proposal
-                      </button>
-                    </>
-                  ) : proposal.status === 'ACCEPTED' ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
-                      <CheckCircle2 aria-hidden="true" size={14} />
-                      Freelancer assigned to this project
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-ink-500">
-                      This proposal is no longer actionable.
-                    </span>
-                  )
+                        Freelancer assigned to this project
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-ink-500">
+                        This proposal is no longer actionable.
+                      </span>
+                    )}
+                  </>
                 }
               />
             ))}

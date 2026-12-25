@@ -9,6 +9,7 @@ export type NotificationType =
   | 'PROPOSAL_REJECTED'
   | 'PROJECT_COMPLETED'
   | 'PROJECT_CANCELLED'
+  | 'MESSAGE_RECEIVED'
   | 'SYSTEM';
 
 export interface User {
@@ -356,4 +357,60 @@ export interface RazorpayOrderPayload {
   amount: number;
   currency: ProjectCurrency;
   keyId: string;
+}
+
+export interface ChatParticipant {
+  id: string;
+  name: string;
+  role: Role;
+  avatarUrl: string | null;
+  headline: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  text: string;
+  sentAt: string;
+  readAt: string | null;
+}
+
+export interface ProjectConversationSummary {
+  id: string;
+  proposalId: string;
+  createdAt: string;
+  updatedAt: string;
+  canSend: boolean;
+  proposal: {
+    id: string;
+    status: ProposalStatus;
+    bidAmountCents: number;
+    estimatedDays: number;
+  };
+  project: {
+    id: string;
+    title: string;
+    status: ProjectStatus;
+    currency: ProjectCurrency;
+  };
+  otherParty: ChatParticipant;
+  unreadCount: number;
+  lastMessage: {
+    id: string;
+    text: string;
+    senderId: string;
+    sentAt: string;
+    readAt: string | null;
+  } | null;
+}
+
+export interface ChatConversationsResponse {
+  conversations: ProjectConversationSummary[];
+  totalUnreadCount: number;
+}
+
+export interface ChatMessagesResponse {
+  conversation: ProjectConversationSummary;
+  messages: ChatMessage[];
 }

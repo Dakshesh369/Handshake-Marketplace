@@ -10,6 +10,7 @@ import {
 } from '../src/validators/project.schemas.js';
 import { registerSchema } from '../src/validators/auth.schemas.js';
 import {
+  publishChatEvent,
   publishNotificationUpdate,
   subscribeToNotifications,
 } from '../src/services/notification.events.js';
@@ -111,6 +112,31 @@ describe('notification event subscriptions', () => {
     unsubscribe();
     publishNotificationUpdate('alice');
     expect(aliceListener).toHaveBeenCalledOnce();
+  });
+
+  it('publishes chat events only to the matching recipient', () => {
+    const aliceListener = vi.fn();
+    const bobListener = vi.fn();
+    const unsubAlice = subscribeToNotifications('alice-chat', aliceListener);
+    const unsubBob = subscribeToNotifications('bob-chat', bobListener);
+
+    publishChatEvent('bob-chat', {
+      type: 'chat_message',
+      conversationId: 'conv-1',
+      proposalId: 'prop-1',
+      senderId: 'alice-chat',
+    });
+
+    expect(aliceListener).not.toHaveBeenCalled();
+    expect(bobListener).toHaveBeenCalledWith({
+      type: 'chat_message',
+      conversationId: 'conv-1',
+      proposalId: 'prop-1',
+      senderId: 'alice-chat',
+    });
+
+    unsubAlice();
+    unsubBob();
   });
 });
 

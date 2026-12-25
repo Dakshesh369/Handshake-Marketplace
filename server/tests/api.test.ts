@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
+import { subscribeToNotifications } from '../src/services/notification.events.js';
 import { loginLimiter } from '../src/middleware/rateLimits.js';
 import {
   createProject,
@@ -1049,5 +1050,97 @@ describe('rate limiting', () => {
       .post('/api/auth/login')
       .send({ email: fiona.email, password: TEST_PASSWORD });
     expect(recovered.status).toBe(200);
+  });
+});
+
+describe('proposal chat', () => {
+  it('supports private client-freelancer messaging, read receipts, live SSE events, and blocks unrelated or closed proposals', async () => {
+    const chatProject = await createProject({
+      clientId: alice.id,
+      title: 'Private Proposal Chat Project',
+      skillIds: [reactSkill.id],
+    });
+
+    const submitted = await fionaAgent
+      .post(`/api/projects/${chatProject.id}/proposals`)
+      .send({
+        coverLetter:
+          'I can build the full scope with clean milestones and regular status updates for your team.',
+        bidAmountCents: 1800_00,
+        estimatedDays: 14,
+      });
+    expect(submitted.status).toBe(201);
+    const proposalId = submitted.body.proposal.id as string;
+
+    const openedByFreelancer = await fionaAgent.post(
+      `/api/chat/proposals/${proposalId}/conversation`,
+    );
+    expect(openedByFreelancer.status).toBe(200);
+    const conversationId = openedByFreelancer.body.conversation.id as string;
+
+    // Unrelated user (Gabe / Bob) cannot open, view, send, or mark read
+    const gabeOpen = await gabeAgent.post(`/api/chat/proposals/${proposalId}/conversation`);
+    expect(gabeOpen.status).toBe(403);
+    const bobMessages = await bobAgent.get(`/api/chat/conversations/${conversationId}/messages`);
+    expect(bobMessages.status).toBe(403);
+    const gabeSend = await gabeAgent
+      .post(`/api/chat/conversations/${conversationId}/messages`)
+      .send({ text: 'Unauthorized message' });
+    expect(gabeSend.status).toBe(403);
+    const gabeRead = await gabeAgent.post(`/api/chat/conversations/${conversationId}/read`);
+    expect(gabeRead.status).toBe(403);
+
+    // Live SSE event delivery to client when freelancer sends a message
+    const aliceEvents: unknown[] = [];
+    const unsubscribeAlice = subscribeToNotifications(alice.id, (event) => {
+      aliceEvents.push(event);
+    });
+
+    const sentFromFreelancer = await fionaAgent
+      .post(`/api/chat/conversations/${conversationId}/messages`)
+      .send({ text: 'Hi Alice, happy to walk through my approach.' });
+    expect(sentFromFreelancer.status).toBe(201);
+    expect(sentFromFreelancer.body.message.senderId).toBe(fiona.id);
+    unsubscribeAlice();
+
+    expect(aliceEvents).toContainEqual({
+      type: 'chat_message',
+      conversationId,
+      proposalId,
+      senderId: fiona.id,
+    });
+
+    // Client sees unread count and marks as read
+    const aliceInbox = await aliceAgent.get('/api/chat/conversations');
+    expect(aliceInbox.status).toBe(200);
+    const aliceThread = aliceInbox.body.conversations.find(
+      (c: { id: string }) => c.id === conversationId,
+    );
+    expect(aliceThread).toBeDefined();
+    expect(aliceThread.unreadCount).toBe(1);
+
+    const marked = await aliceAgent.post(`/api/chat/conversations/${conversationId}/read`);
+    expect(marked.status).toBe(200);
+    expect(marked.body.markedCount).toBe(1);
+
+    const afterRead = await fionaAgent.get(`/api/chat/conversations/${conversationId}/messages`);
+    expect(afterRead.status).toBe(200);
+    expect(afterRead.body.messages[0].readAt).not.toBeNull();
+
+    // Rejecting the proposal blocks new messages while keeping history readable
+    const rejected = await aliceAgent.patch(`/api/proposals/${proposalId}/reject`);
+    expect(rejected.status).toBe(200);
+
+    const blockedSend = await aliceAgent
+      .post(`/api/chat/conversations/${conversationId}/messages`)
+      .send({ text: 'Following up after rejection' });
+    expect(blockedSend.status).toBe(409);
+
+    const historyAfterReject = await fionaAgent.get(
+      `/api/chat/conversations/${conversationId}/messages`,
+    );
+    expect(historyAfterReject.status).toBe(200);
+    expect(historyAfterReject.body.conversation.canSend).toBe(false);
+    expect(historyAfterReject.body.messages).toHaveLength(1);
   });
 });
