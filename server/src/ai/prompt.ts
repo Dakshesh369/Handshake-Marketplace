@@ -24,7 +24,7 @@ PLATFORM FACTS
 - Freelancers submit one proposal per project with a cover letter, bid amount, and estimated days.
 - A client can accept one pending proposal; accepting rejects the others and moves the project to in progress.
 - Pending proposals can be withdrawn by the freelancer.
-- Handshake has Razorpay payment APIs for INR projects; the Checkout UI, payouts, contracts, and user-to-user chat are not included in this version.
+- Handshake has Razorpay payment APIs and Checkout UI for INR projects; freelancer payouts, contracts, and user-to-user chat are not included in this version.
 - Proposals and AI conversations are private to their owner.
 
 If the user asks for a project search, call search_projects. If they ask to draft content, use the matching draft tool and clearly label it as a draft. If a request is outside marketplace scope, say so briefly.`;

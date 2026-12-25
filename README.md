@@ -145,7 +145,7 @@ Authenticated API routes:
 | `GET /api/payments/project/:projectId` | Project client or assigned freelancer | Reads the project's payment, or `null` if no order exists |
 | `POST /api/payments/webhook` | Razorpay signature required | Processes signed payment capture, failure, and refund events |
 
-The browser must use the returned public `keyId`, `orderId`, `amount`, and `currency` to open Razorpay Checkout. Treat signed webhooks as the durable payment-status source; never mark an order paid based on a browser redirect alone. Payment API endpoints are backend-only in this release; checkout UI and freelancer payouts are not included.
+The browser uses the returned public `keyId`, `orderId`, `amount`, and `currency` to open Razorpay Checkout on the project detail page (`Pay with Razorpay` for INR projects in progress). Treat signed webhooks as the durable payment-status source; never mark an order paid based on a browser redirect alone. Freelancer payouts are not included in this release.
 
 ## Phone push notifications
 
@@ -292,7 +292,7 @@ The test database remains isolated and is truncated/rebuilt by the suite; the de
 ### Known limitations
 
 - The external AI provider path is implemented but unverified against a live key; delivered behavior is local deterministic mode.
-- Razorpay payment APIs are implemented for INR projects; checkout UI, freelancer payouts, and contracts are not included.
+- Razorpay payment APIs and Checkout UI are implemented for INR projects; freelancer payouts and contracts are not included.
 - User-to-user messaging, file uploads, email verification, and password reset are not implemented.
 - Rate limiting is in-memory and assumes one API instance.
 - Exhaustive visual comparison across 360 px/1440 px breakpoints was not performed. Responsive verification used a 390 px iframe plus desktop spot checks and screenshots; it is not a claim of pixel-perfect review across every viewport.

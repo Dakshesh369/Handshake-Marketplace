@@ -18,9 +18,11 @@ import type {
   ProjectCard,
   ProjectDetail,
   ProjectListResponse,
+  ProjectPayment,
   Proposal,
   ProposalDraft,
   PublicFreelancer,
+  RazorpayOrderPayload,
   SelfProfile,
   SendMessageResponse,
   Skill,
@@ -99,6 +101,19 @@ export const proposalsApi = {
     api.patch<{ proposal: Proposal }>(`/proposals/${proposalId}/reject`),
   withdraw: (proposalId: string) =>
     api.patch<{ proposal: Proposal }>(`/proposals/${proposalId}/withdraw`),
+};
+
+export const paymentsApi = {
+  getForProject: (projectId: string) =>
+    api.get<{ payment: ProjectPayment | null }>(`/payments/project/${projectId}`),
+  createOrder: (projectId: string) =>
+    api.post<RazorpayOrderPayload>('/payments/create-order', { projectId }),
+  verify: (input: {
+    paymentId: string;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) => api.post<{ payment: ProjectPayment }>('/payments/verify', input),
 };
 
 export const usersApi = {

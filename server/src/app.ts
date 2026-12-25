@@ -34,11 +34,20 @@ export function createApp(): Express {
         useDefaults: true,
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://checkout.razorpay.com'],
           styleSrc: ["'self'", "'unsafe-inline'"],
           fontSrc: ["'self'"],
           imgSrc: ["'self'", 'data:', 'https:'],
-          connectSrc: ["'self'"],
+          connectSrc: [
+            "'self'",
+            'https://api.razorpay.com',
+            'https://lumberjack.razorpay.com',
+          ],
+          frameSrc: [
+            "'self'",
+            'https://api.razorpay.com',
+            'https://checkout.razorpay.com',
+          ],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'"],

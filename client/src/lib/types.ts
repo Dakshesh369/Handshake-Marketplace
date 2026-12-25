@@ -1,4 +1,5 @@
 export type Role = 'CLIENT' | 'FREELANCER' | 'ADMIN';
+export type ProjectCurrency = 'USD' | 'INR';
 export type ProjectStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type ProposalStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
 export type Availability = 'AVAILABLE' | 'OPEN_TO_OFFERS' | 'NOT_AVAILABLE';
@@ -330,4 +331,29 @@ export interface SendMessageResponse {
   assistantMessage: AiMessage;
   mode: 'local' | 'provider';
   conversation: { id: string; title: string; updatedAt: string };
+}
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+
+export interface ProjectPayment {
+  id: string;
+  projectId: string;
+  proposalId: string;
+  clientId: string;
+  freelancerId: string;
+  amountMinor: number;
+  currency: ProjectCurrency;
+  razorpayOrderId: string | null;
+  razorpayPaymentId: string | null;
+  status: PaymentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RazorpayOrderPayload {
+  paymentId: string;
+  orderId: string;
+  amount: number;
+  currency: ProjectCurrency;
+  keyId: string;
 }

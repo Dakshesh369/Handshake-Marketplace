@@ -8,6 +8,7 @@ import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  CreditCard,
   FileText,
   LockKeyhole,
   MessageSquare,
@@ -20,7 +21,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { aiApi, projectsApi, proposalsApi } from '../lib/endpoints';
+import { aiApi, paymentsApi, projectsApi, proposalsApi } from '../lib/endpoints';
+import { loadRazorpayCheckout } from '../lib/razorpay';
+import type { ProjectPayment } from '../lib/types';
 import { ApiError } from '../lib/api';
 import {
   centsToDollarInput,
@@ -60,6 +63,9 @@ export function ProjectDetailPage() {
 
   const [confirm, setConfirm] = useState<'cancel' | 'complete' | 'withdraw' | null>(null);
   const [mutating, setMutating] = useState(false);
+  const [payment, setPayment] = useState<ProjectPayment | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draftMode, setDraftMode] = useState<'provider' | 'local' | null>(null);
@@ -86,6 +92,36 @@ export function ProjectDetailPage() {
       });
     }
   }, [applyOpen]);
+
+  useEffect(() => {
+    if (!project || !user) return;
+    const participant =
+      user.id === project.client.id || project.assignedFreelancer?.id === user.id;
+    const payablePhase =
+      project.status === 'IN_PROGRESS' || project.status === 'COMPLETED';
+    if (!participant || !payablePhase) {
+      setPayment(null);
+      return;
+    }
+
+    let active = true;
+    setPaymentLoading(true);
+    paymentsApi
+      .getForProject(project.id)
+      .then((response) => {
+        if (active) setPayment(response.payment);
+      })
+      .catch(() => {
+        // Non-blocking: payment status can still be refreshed via checkout.
+      })
+      .finally(() => {
+        if (active) setPaymentLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [project?.id, project?.status, project?.client.id, project?.assignedFreelancer?.id, user?.id]);
 
   if (resource.error?.isNotFound) {
     return (
@@ -154,6 +190,68 @@ export function ProjectDetailPage() {
     project.status !== 'CANCELLED' &&
     (isAdmin || (isOwner && project.status === 'OPEN'));
   const canComplete = isOwner && project.status === 'IN_PROGRESS';
+
+  async function handlePayWithRazorpay() {
+    if (!project) return;
+    setPaying(true);
+    try {
+      const order = await paymentsApi.createOrder(project.id);
+      const RazorpayCheckout = await loadRazorpayCheckout();
+      const checkout = new RazorpayCheckout({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Handshake',
+        description: project.title,
+        prefill: user ? { name: user.name, email: user.email } : undefined,
+        theme: { color: '#0f766e' },
+        handler: async (response) => {
+          try {
+            const verified = await paymentsApi.verify({
+              paymentId: order.paymentId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            setPayment(verified.payment);
+            toast({
+              title: 'Payment confirmed',
+              description: 'Your Razorpay payment has been verified.',
+              tone: 'success',
+            });
+          } catch (error) {
+            toast({
+              title: 'Payment verification failed',
+              description: error instanceof Error ? error.message : undefined,
+              tone: 'error',
+            });
+          } finally {
+            setPaying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setPaying(false),
+        },
+      });
+      checkout.on('payment.failed', () => {
+        setPaying(false);
+        toast({
+          title: 'Payment failed',
+          description: 'The Razorpay payment was not completed.',
+          tone: 'error',
+        });
+      });
+      checkout.open();
+    } catch (error) {
+      setPaying(false);
+      toast({
+        title: 'Could not start Razorpay checkout',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    }
+  }
 
   async function handleCancel() {
     setMutating(true);
@@ -598,6 +696,48 @@ export function ProjectDetailPage() {
                 </div>
               ) : null}
 
+              {(isOwner || isAssigned) &&
+              (project.status === 'IN_PROGRESS' || project.status === 'COMPLETED') ? (
+                <div className="mb-3 space-y-2">
+                  {payment?.status === 'PAID' ? (
+                    <div className="flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2.5 text-xs font-medium text-teal-800">
+                      <CheckCircle2 aria-hidden="true" size={15} />
+                      Paid via Razorpay ·{' '}
+                      {formatBudget(payment.amountMinor, payment.amountMinor, payment.currency)}
+                    </div>
+                  ) : payment?.status === 'REFUNDED' ? (
+                    <div className="rounded-xl bg-paper-50 px-3 py-2.5 text-xs font-medium text-ink-600">
+                      Payment refunded ·{' '}
+                      {formatBudget(payment.amountMinor, payment.amountMinor, payment.currency)}
+                    </div>
+                  ) : isOwner && project.status === 'IN_PROGRESS' ? (
+                    project.currency === 'INR' ? (
+                      <>
+                        <Button
+                          fullWidth
+                          loading={paying || paymentLoading}
+                          onClick={handlePayWithRazorpay}
+                        >
+                          <CreditCard aria-hidden="true" size={15} />
+                          {payment?.status === 'FAILED'
+                            ? 'Retry Razorpay payment'
+                            : 'Pay with Razorpay'}
+                        </Button>
+                        {payment?.status === 'FAILED' ? (
+                          <p className="text-[11px] text-rose-600">
+                            Previous payment attempt failed. You can retry checkout.
+                          </p>
+                        ) : null}
+                      </>
+                    ) : (
+                      <p className="rounded-xl bg-paper-50 px-3 py-2.5 text-xs leading-5 text-ink-500">
+                        Razorpay Checkout is available for INR projects only.
+                      </p>
+                    )
+                  ) : null}
+                </div>
+              ) : null}
+
               {canComplete ? (
                 <div className="space-y-2">
                   <Button fullWidth variant="teal" onClick={() => setConfirm('complete')}>
@@ -636,7 +776,7 @@ export function ProjectDetailPage() {
 
             <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-4 text-ink-500">
               <LockKeyhole aria-hidden="true" size={12} className="mt-0.5 shrink-0" />
-              Handshake does not process payments in this demo. Agree on terms directly before starting.
+              INR projects support Razorpay Checkout once a proposal is accepted; agree on delivery terms directly.
             </p>
           </Card>
 
